@@ -63,6 +63,9 @@
 #define SCU_SSR3 0x94
 #define SCU_ETH_XSI_SEL GENMASK(14, 13)
 #define SCU_ETH_XSI_USXGMII FIELD_PREP(SCU_ETH_XSI_SEL, 0x1)
+#define SCU_SSTR 0x9c
+#define SCU_PON_XSI_SEL GENMASK(10, 9)
+#define SCU_PON_XSI_USXGMII FIELD_PREP(SCU_PON_XSI_SEL, 0x1)
 #define SCU_GPIO_2ND_I2C_MODE 0x214
 #define SCU_GPIO_MDC_IO_MASTER_MODE BIT(14)
 #define SCU_GPIO_I2C_MASTER_MODE BIT(13)
@@ -2014,7 +2017,11 @@ static u32 airoha_recovery_gdm2_fwd_port(struct airoha_eth *eth)
 static void airoha_gdm4_update_loopback(struct airoha_eth *eth)
 {
 	u32 gdm2_fwd_port = airoha_recovery_gdm2_fwd_port(eth);
+	bool gdm2_active = gdm2_fwd_port != FE_PSE_PORT_DROP;
 
+	/* GDM2 also needs its channels enabled for physical WAN traffic. */
+	airoha_fe_wr(eth, REG_GDM_TXCHN_EN(2), gdm2_active ? U32_MAX : 0);
+	airoha_fe_wr(eth, REG_GDM_RXCHN_EN(2), gdm2_active ? U16_MAX : 0);
 	if (gdm2_fwd_port == FE_PSE_PORT_GDM4) {
 		/*
 		 * Mirror Linux GDM4/XSI bring-up on EN7581: enable GDM2
@@ -2024,8 +2031,6 @@ static void airoha_gdm4_update_loopback(struct airoha_eth *eth)
 		airoha_set_gdm_port_fwd_cfg(eth, REG_GDM_FWD_CFG(2),
 						    gdm2_fwd_port);
 		airoha_fe_clear(eth, REG_GDM_FWD_CFG(2), GDM_STRIP_CRC);
-		airoha_fe_wr(eth, REG_GDM_TXCHN_EN(2), 0xffffffff);
-		airoha_fe_wr(eth, REG_GDM_RXCHN_EN(2), 0xffff);
 		airoha_fe_rmw(eth, REG_GDM_LPBK_CFG(2),
 			      LPBK_CHAN_MASK | LPBK_MODE_MASK |
 				      LBK_GAP_MODE_MASK | LBK_LEN_MODE_MASK |
@@ -2041,8 +2046,6 @@ static void airoha_gdm4_update_loopback(struct airoha_eth *eth)
 		airoha_fe_clear(eth, REG_FE_VIP_PORT_EN, BIT(2));
 		airoha_fe_clear(eth, REG_FE_IFC_PORT_EN, BIT(2));
 	} else {
-		airoha_fe_wr(eth, REG_GDM_TXCHN_EN(2), 0);
-		airoha_fe_wr(eth, REG_GDM_RXCHN_EN(2), 0);
 		airoha_fe_clear(eth, REG_GDM_LPBK_CFG(2),
 					LPBK_CHAN_MASK | LPBK_MODE_MASK |
 						LBK_GAP_MODE_MASK | LBK_LEN_MODE_MASK |
@@ -5864,6 +5867,9 @@ static int airoha_hw_init(struct udevice *dev, struct airoha_eth *eth)
 	if (eth->scu_regmap) {
 		regmap_update_bits(eth->scu_regmap, SCU_SSR3, SCU_ETH_XSI_SEL,
 				   SCU_ETH_XSI_USXGMII);
+		/* Select USXGMII on the PON PCS before routing GDM2 to it. */
+		regmap_update_bits(eth->scu_regmap, SCU_SSTR, SCU_PON_XSI_SEL,
+				   SCU_PON_XSI_USXGMII);
 		regmap_update_bits(eth->scu_regmap, SCU_WAN_CONF, SCU_WAN_SEL,
 				   SCU_WAN_SEL_USXGMII);
 	}
@@ -6729,6 +6735,19 @@ U_BOOT_DRIVER(airoha_eth) = {
 	.priv_auto = sizeof(struct airoha_eth),
 	.plat_auto = sizeof(struct eth_pdata),
 };
+
+void airoha_recovery_dump_diag(struct udevice *dev)
+{
+	struct airoha_eth *eth = dev_get_priv(dev);
+
+	printf("airoha: recovery_port=%s gdm2[rx_ok=%u rx_drop=%u tx_ok=%u tx_drop=%u]\n",
+	       env_get("recovery_port") ?: "auto",
+	       airoha_fe_rr(eth, REG_FE_GDM_RX_OK_PKT_CNT_L(2)),
+	       airoha_fe_rr(eth, REG_FE_GDM_RX_ETH_DROP_CNT(2)),
+	       airoha_fe_rr(eth, REG_FE_GDM_TX_OK_PKT_CNT_L(2)),
+	       airoha_fe_rr(eth, REG_FE_GDM_TX_ETH_DROP_CNT(2)));
+	airoha_eth_gdm4_diag(eth, "recovery", false);
+}
 
 static int do_rtl8261_diag(struct cmd_tbl *cmdtp, int flag, int argc,
 			   char *const argv[])

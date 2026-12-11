@@ -12,5 +12,6 @@ bool airoha_recovery_dhcp_rx_allowed(struct udevice *dev);
 int airoha_recovery_last_rx_fport(struct udevice *dev);
 void airoha_recovery_restart_links(struct udevice *dev);
 void airoha_recovery_poll_link(struct udevice *dev);
+void airoha_recovery_dump_diag(struct udevice *dev);
 
 #endif /* __AIROHA_ETH_H__ */

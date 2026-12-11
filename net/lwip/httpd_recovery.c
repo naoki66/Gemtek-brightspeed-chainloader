@@ -4235,6 +4235,8 @@ int run_http_recovery(void)
 				printf("Abort by user\n");
 				break;
 			}
+			if (c == 'd')
+				airoha_recovery_dump_diag(udev);
 		}
 		/* net_lwip_rx() already runs sys_check_timeouts(). */
 		airoha_recovery_poll_link(udev);
