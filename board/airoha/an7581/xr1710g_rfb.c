@@ -60,7 +60,7 @@ DECLARE_GLOBAL_DATA_PTR;
  * board/airoha/an7581/xr1710g.env.
  */
 #define XR1710G_BOOTARGS \
-	"console=ttyS0,115200 earlycon ubi.block=0,fit root=/dev/fit0 rootwait rdinit=/sbin/init"
+	"console=ttyS0,115200 earlycon ubi.block=0,fit root=/dev/fit0 rootwait"
 #define XR1710G_FACTORY_VOL		"factory"
 #define XR1710G_DSD_OFFSET		0x0000
 #define XR1710G_DSD_ENV_SIZE		0x1000
@@ -903,14 +903,16 @@ int board_late_init(void)
 	}
 	/*
 	 * Same for the kernel command line: a vendor bootargs inherited from the
-	 * shared uenv environment would point Linux at the stock rootfs.  Only
-	 * replace values that clearly do not target our UBI FIT rootfs, so an
-	 * adapted or user-supplied command line is preserved.
+	 * shared uenv environment would point Linux at the stock rootfs.
+	 * Also migrate the old default, which names an initramfs init even
+	 * though the production image mounts its root directly from FIT.
 	 */
 	bootargs = env_get("bootargs");
 	if (!bootargs || !strstr(bootargs, "fit0")) {
 		env_set("bootargs", XR1710G_BOOTARGS);
 		printf("XR1710G: normalized foreign bootargs for the UBI FIT rootfs\n");
+	} else if (!strcmp(bootargs, XR1710G_BOOTARGS " rdinit=/sbin/init")) {
+		env_set("bootargs", XR1710G_BOOTARGS);
 	}
 	if (xr1710g_ubi_layout_available)
 		xr1710g_sync_factory_part(ubi_part);
