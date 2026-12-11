@@ -525,7 +525,7 @@ button{cursor:pointer}
   </section>
 
   <footer class='foot'>
-    <a href='https://github.com/naoki66/Gemtek-brightspeed-chainloader/releases' target='_blank' rel='noopener'><span id='version'>XR1710G HTTP Recovery</span></a>
+    <a href='https://github.com/naoki66/Gemtek-brightspeed-chainloader/releases' target='_blank' rel='noopener'><span id='version'>XR1710G chainloader U-Boot</span> by naoki66</a>
     <span class='sep'> · 192.168.0.1</span>
   </footer>
 </main>
@@ -935,8 +935,10 @@ document.getElementById('language-button').addEventListener('click',function(){
   try{
     var response=await fetch('/about',{cache:'no-store'});
     var data=await response.json();
-    var versionText=null;
-    if(data&&data.u_boot){
+    if(data&&typeof data.u_boot==='string'&&data.u_boot){
+      var label=document.getElementById('version');
+      var versionPrefix=label.textContent;
+      var versionText;
       var hashMatch=data.u_boot.match(/-g([0-9a-f]{7,})/);
       var dateMatch=data.u_boot.match(/\(([A-Z][a-z]{2}) (\d{1,2}) (\d{4})/);
       var buildDate=null;
@@ -947,12 +949,13 @@ document.getElementById('language-button').addEventListener('click',function(){
         }
       }
       if(buildDate&&hashMatch){
-        versionText='XR1710G U-Boot-'+buildDate+'-g'+hashMatch[1];
+        versionText=versionPrefix+'-'+buildDate+'-g'+hashMatch[1];
       }else{
-        versionText=data.u_boot.replace(/^U-Boot\s+(?:[\d.]+-)?XR1710G-/,'XR1710G U-Boot-').replace(/ \(.*\)$/,'');
+        var versionSuffix=data.u_boot.replace(/^U-Boot\s*/, '').replace(/^(?:[\d.]+-)?XR1710G-/, '').replace(/ \(.*\)$/, '');
+        versionText=versionSuffix?versionPrefix+'-'+versionSuffix:versionPrefix;
       }
+      label.textContent=versionText;
     }
-    if(versionText)document.getElementById('version').textContent=versionText;
   }catch(error){}
 })();
 
